@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartRoad-AI | Phase 2 YOLOv12 &amp; ESP32-CAM Tester</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; padding: 28px; background: #f3f6fb; color: #172033; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #e6ebf2; border-radius: 14px; padding: 22px; margin-bottom: 20px; box-shadow: 0 8px 24px rgba(16,26,44,.05); }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    p.sub { margin: 0 0 18px; color: #5b687d; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+    input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; font-size: 14px; }
+    button { background: #101a2c; color: #fff; border: 0; border-radius: 9px; padding: 11px 18px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .status-badge { display: inline-block; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; margin-bottom: 12px; }
+    .detected { background: #fee2e2; color: #b91c1c; }
+    .clean { background: #dcfce7; color: #166534; }
+    .images { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 14px; }
+    .images img { width: 100%; border-radius: 10px; border: 1px solid #dbe2ec; background: #0f172a; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10px; overflow-x: auto; font-size: 12px; }
+    a { color: #0f766e; font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>YOLOv12 + ESP32-CAM Detection Tester (Phase 2)</h1>
+    <p class="sub">Simulate both your primary IoT workflow (<b>MPU6050 vibration &rarr; ESP32-CAM capture &rarr; YOLOv12 verifies pothole</b>) and visual-only side-pothole detection without hardware. <a href="/dashboard">Back to Dashboard</a></p>
+
+    <form id="uploadForm">
+      <div class="grid">
+        <div>
+          <label for="workflow">Test Workflow</label>
+          <select id="workflow" name="workflow">
+            <option value="vibration_verify">MPU6050 Vibration &rarr; Camera Verify (Primary IoT)</option>
+            <option value="visual_only">Visual-Only / Side Pothole (No Vibration Needed)</option>
+          </select>
+        </div>
+        <div>
+          <label for="image">Road Image (JPG / PNG / WEBP)</label>
+          <input type="file" id="image" name="image" accept=".jpg,.jpeg,.png,.webp,.bmp" required>
+        </div>
+        <div>
+          <label for="vehicle_id">Vehicle ID</label>
+          <input type="text" id="vehicle_id" name="vehicle_id" value="ESP32-SIM-01">
+        </div>
+        <div>
+          <label for="acceleration">Vibration (g)</label>
+          <input type="number" step="0.01" id="acceleration" name="acceleration" value="2.45">
+        </div>
+        <div>
+          <label for="latitude">Latitude</label>
+          <input type="number" step="any" id="latitude" name="latitude" value="12.9716">
+        </div>
+        <div>
+          <label for="longitude">Longitude</label>
+          <input type="number" step="any" id="longitude" name="longitude" value="77.5946">
+        </div>
+      </div>
+      <button type="submit" id="submitBtn">Capture &amp; Analyze with YOLOv12</button>
+    </form>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none;">
+    <span id="statusBadge" class="status-badge"></span>
+    <div id="summaryText"></div>
+    <div class="images" id="imageGrid">
+      <div>
+        <label>Captured / Original Image</label>
+        <img id="origImg" alt="Original uploaded road image">
+      </div>
+      <div>
+        <label>YOLOv12 Annotated Output</label>
+        <img id="annotImg" alt="Annotated YOLOv12 detection image">
+      </div>
+    </div>
+    <h3 style="margin-top:16px;">API Response</h3>
+    <pre id="jsonOut"></pre>
+  </div>
+</div>
+
+<script>
+  const form = document.getElementById("uploadForm");
+  const workflowEl = document.getElementById("workflow");
+  const accelEl = document.getElementById("acceleration");
+  const btn = document.getElementById("submitBtn");
+  const card = document.getElementById("resultCard");
+  const badge = document.getElementById("statusBadge");
+  const summary = document.getElementById("summaryText");
+  const imageGrid = document.getElementById("imageGrid");
+
+  workflowEl.addEventListener("change", () => {
+    accelEl.value = workflowEl.value === "visual_only" ? "0" : "2.45";
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    btn.textContent = "Running YOLOv12…";
+
+    try {
+      const fd = new FormData(form);
+      const isVibrationFlow = workflowEl.value === "vibration_verify";
+      const endpoint = isVibrationFlow ? "/api/vibration-capture" : "/api/detect-image";
+      if (!isVibrationFlow) fd.append("source_mode", "upload");
+
+      const res = await fetch(endpoint, { method: "POST", body: fd });
+      const data = await res.json();
+      card.style.display = "block";
+      document.getElementById("jsonOut").textContent = JSON.stringify(data, null, 2);
+
+      if (!res.ok) {
+        badge.className = "status-badge detected";
+        badge.textContent = "Error";
+        summary.textContent = data.message || "Request failed";
+        imageGrid.style.display = "none";
+        return;
+      }
+
+      badge.className = "status-badge " + (data.pothole_detected ? "detected" : "clean");
+      badge.textContent = data.status_label;
+
+      if (data.pothole_detected) {
+        summary.innerHTML =
+          `<b>Proceed:</b> Yes (Pothole confirmed) | Detected <b>${data.pothole_count}</b> pothole(s) | ` +
+          `Confidence: <b>${data.max_confidence}</b> | Severity: <b>${data.severity}</b> | Method: <b>${data.detection_method}</b>`;
+      } else {
+        summary.innerHTML =
+          `<b>Proceed:</b> No &mdash; ${data.message || "No pothole (D40) detected. Not added to pothole alerts."}`;
+      }
+
+      if (data.original_image_url && data.annotated_image_url) {
+        imageGrid.style.display = "grid";
+        document.getElementById("origImg").src = data.original_image_url;
+        document.getElementById("annotImg").src = data.annotated_image_url;
+      } else {
+        imageGrid.style.display = "none";
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Capture & Analyze with YOLOv12";
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+.env
+.DS_Store
+*.db
+*.sqlite
+*.sqlite3
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ai_venv/
+backups/
+backend/media/
+runs/

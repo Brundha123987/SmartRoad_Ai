@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartRoad-AI | Phase 3 Continuous Vibration &amp; Road Condition Tester</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; padding: 28px; background: #f3f6fb; color: #172033; }
+    .wrap { max-width: 1020px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #e6ebf2; border-radius: 14px; padding: 22px; margin-bottom: 20px; box-shadow: 0 8px 24px rgba(16,26,44,.05); }
+    h1, h2 { margin-top: 0; }
+    p.sub { color: #5b687d; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+    input { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; font-size: 14px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    button { background: #101a2c; color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    button.warn { background: #b45309; }
+    button.ok { background: #0f766e; }
+    button.sec { background: #475569; }
+    .pill { display: inline-block; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; }
+    .NORMAL { background: #dcfce7; color: #166534; }
+    .POTHOLE_EVENT { background: #fef3c7; color: #92400e; }
+    .ROUGH_ROAD_ANALYSIS { background: #fee2e2; color: #b91c1c; }
+    .media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 14px; }
+    video, img { width: 100%; border-radius: 10px; border: 1px solid #dbe2ec; background: #0f172a; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10px; overflow-x: auto; font-size: 12px; }
+    a { color: #0f766e; font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Phase 3: Continuous Vibration &amp; 5-Second Video Road Analysis</h1>
+    <p class="sub">Simulate MPU6050 vibration states (<b>NORMAL</b> &rarr; <b>ROUGH_ROAD_ANALYSIS</b> &rarr; recovery to <b>NORMAL</b>) and upload a 5-second road video for AI + CV surface classification. <a href="/dashboard">Back to Dashboard</a></p>
+
+    <div class="grid">
+      <div>
+        <label for="vehicleId">Vehicle ID</label>
+        <input id="vehicleId" value="SIM_ROVER_01">
+      </div>
+      <div>
+        <label for="lat">Latitude</label>
+        <input id="lat" type="number" step="any" value="12.9716">
+      </div>
+      <div>
+        <label for="lng">Longitude</label>
+        <input id="lng" type="number" step="any" value="77.5946">
+      </div>
+      <div>
+        <label>Current Vehicle State</label>
+        <div id="statePill" class="pill NORMAL">NORMAL</div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="ok" onclick="sendNormalBurst()">1. Normal Road Readings (0.9g)</button>
+      <button type="button" onclick="sendSingleSpike()">2. Isolated Impact Spike (2.5g)</button>
+      <button type="button" class="warn" onclick="sendContinuousBurst()">3. Simulate 5s Continuous Vibration (2.1g)</button>
+      <button type="button" class="ok" onclick="sendRecoveryBurst()">4. Return to Normal Road (0.9g for 5s)</button>
+      <button type="button" class="sec" onclick="resetState()">Reset State</button>
+    </div>
+    <pre id="telemetryOut" style="margin-top:14px;">Click any simulation button above to inspect state transitions…</pre>
+  </div>
+
+  <div class="card">
+    <h2>Upload 5-Second Road Video for Classification</h2>
+    <form id="videoForm">
+      <div class="grid">
+        <div>
+          <label for="videoFile">Road Video (MP4 / AVI / MOV / WEBM)</label>
+          <input type="file" id="videoFile" name="video" accept=".mp4,.avi,.mov,.mkv,.webm">
+        </div>
+        <div>
+          <label for="avgAccel">Avg Vibration (g)</label>
+          <input type="number" step="0.01" id="avgAccel" name="avg_acceleration" value="2.05">
+        </div>
+        <div>
+          <label for="maxAccel">Max Vibration (g)</label>
+          <input type="number" step="0.01" id="maxAccel" name="max_acceleration" value="2.45">
+        </div>
+      </div>
+      <button type="submit" id="videoBtn">Analyze Road Video</button>
+    </form>
+
+    <div id="videoResult" style="display:none; margin-top:16px;">
+      <div id="videoBanner" style="font-weight:700; font-size:15px; margin-bottom:10px;"></div>
+      <div class="media-grid">
+        <div>
+          <label>Recorded / Uploaded Video</label>
+          <video id="videoPlayer" controls></video>
+        </div>
+        <div>
+          <label>Analyzed Keyframe Preview</label>
+          <img id="previewImg" alt="Analyzed video preview frame">
+        </div>
+      </div>
+      <pre id="videoOut" style="margin-top:14px;"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  function setStateBadge(state) {
+    const el = $("statePill");
+    el.textContent = state;
+    el.className = "pill " + (state || "NORMAL");
+  }
+
+  async function postTelemetry(samples) {
+    const res = await fetch("/api/telemetry/vibration", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        vehicle_id: $("vehicleId").value,
+        samples
+      })
+    });
+    const data = await res.json();
+    $("telemetryOut").textContent = JSON.stringify(data, null, 2);
+    if (data.telemetry) setStateBadge(data.telemetry.current_state);
+  }
+
+  function sendNormalBurst() {
+    postTelemetry([
+      { acceleration: 0.92, latitude: Number($("lat").value), longitude: Number($("lng").value), timestamp_offset_sec: 0 }
+    ]);
+  }
+
+  function sendSingleSpike() {
+    postTelemetry([
+      { acceleration: 2.50, latitude: Number($("lat").value), longitude: Number($("lng").value), timestamp_offset_sec: 0 }
+    ]);
+  }
+
+  function sendContinuousBurst() {
+    const lat = Number($("lat").value), lng = Number($("lng").value);
+    const samples = [0, 1, 2, 3, 4, 5].map(t => ({
+      acceleration: 2.05 + (t % 2) * 0.15,
+      latitude: lat,
+      longitude: lng,
+      timestamp_offset_sec: t
+    }));
+    postTelemetry(samples);
+  }
+
+  function sendRecoveryBurst() {
+    const lat = Number($("lat").value), lng = Number($("lng").value);
+    const samples = [10, 11, 12, 13, 14, 15].map(t => ({
+      acceleration: 0.90,
+      latitude: lat,
+      longitude: lng,
+      timestamp_offset_sec: t
+    }));
+    postTelemetry(samples);
+  }
+
+  async function resetState() {
+    const res = await fetch("/api/road-condition/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vehicle_id: $("vehicleId").value })
+    });
+    const data = await res.json();
+    $("telemetryOut").textContent = JSON.stringify(data, null, 2);
+    setStateBadge("NORMAL");
+  }
+
+  $("videoForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("videoBtn");
+    btn.disabled = true;
+    btn.textContent = "Analyzing Video…";
+    try {
+      const fd = new FormData($("videoForm"));
+      fd.append("vehicle_id", $("vehicleId").value);
+      fd.append("latitude", $("lat").value);
+      fd.append("longitude", $("lng").value);
+      const res = await fetch("/api/road-condition/analyze-video", { method: "POST", body: fd });
+      const data = await res.json();
+      $("videoResult").style.display = "block";
+      $("videoOut").textContent = JSON.stringify(data, null, 2);
+      if (data.event) {
+        $("videoBanner").textContent = `${data.event.road_condition} — ${data.event.alert_message}`;
+        $("videoPlayer").src = data.event.video_url || "";
+        $("previewImg").src = data.event.preview_image_url || "";
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Analyze Road Video";
+    }
+  });
+</script>
+</body>
+</html>

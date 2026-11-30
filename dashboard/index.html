@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartRoad AI | Road Intelligence</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    :root {
+      --bg:#f3f6fb; --surface:#fff; --ink:#172033;
+      --muted:#718096; --line:#e6ebf2; --navy:#101a2c;
+      --teal:#0fbaa7; --red:#e64f62; --amber:#eaa52a;
+      --green:#20a779; --blue:#5279e7; --critical:#991b1b;
+      --shadow:0 12px 32px rgba(24,40,66,.06);
+    }
+
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; scroll-padding-top:18px; }
+    body {
+      margin:0; background:var(--bg); color:var(--ink);
+      font-family:Inter,"Segoe UI",Arial,sans-serif;
+    }
+    button, input, select { font:inherit; }
+
+    .app {
+      min-height:100vh;
+      display:grid;
+      grid-template-columns:246px minmax(0,1fr);
+    }
+
+    .sidebar {
+      background:var(--navy); color:#eaf1ff; padding:26px 16px;
+      display:flex; flex-direction:column; gap:24px;
+      position:sticky; top:0; height:100vh; overflow-y:auto;
+    }
+
+    .brand { display:flex; align-items:center; gap:12px; padding:0 10px; }
+    .brand-mark {
+      width:42px; height:42px; display:grid; place-items:center;
+      border-radius:14px; color:white;
+      background:linear-gradient(135deg,#15c7b3,#168dbe);
+      font-size:23px; font-weight:800;
+    }
+    .brand-name { font-weight:800; font-size:17px; }
+    .brand-sub {
+      margin-top:4px; color:#9eafc9; font-size:10px;
+      letter-spacing:1.5px; text-transform:uppercase;
+    }
+
+    .nav-label {
+      color:#8192ae; font-size:10px; font-weight:800;
+      letter-spacing:1.6px; padding:0 12px; margin-bottom:8px;
+    }
+
+    .nav-item {
+      display:flex; align-items:center; gap:12px;
+      color:#b8c5da; padding:11px 12px; border-radius:11px;
+      font-size:13px; margin:3px 0; text-decoration:none;
+      cursor:pointer; transition:background .18s,color .18s;
+    }
+    .nav-item:hover { color:white; background:#1b2b42; }
+    .nav-item.active {
+      color:white; background:#263951;
+      box-shadow:inset 3px 0 var(--teal);
+    }
+    .nav-item svg { width:17px; height:17px; flex-shrink:0; }
+
+    .sidebar-bottom {
+      margin-top:auto; border:1px solid #2a3b54;
+      border-radius:14px; padding:14px; background:#17263c;
+    }
+    .sidebar-bottom strong { font-size:12px; }
+    .sidebar-bottom p {
+      color:#9eafc9; font-size:11px; line-height:1.5; margin:6px 0 0;
+    }
+    .live-dot {
+      width:8px; height:8px; border-radius:50%;
+      background:#31d6a5; display:inline-block;
+      margin-right:7px; box-shadow:0 0 0 4px #31d6a51c;
+    }
+
+    main { min-width:0; padding:30px clamp(16px,3vw,42px) 48px; }
+    #overview,#mapPanel,#insightsPanel,#liveDetectionPanel,#roadConditionPanel,#crowdPanel,#smsPanel,#ambulancePanel {
+      scroll-margin-top:18px;
+    }
+
+    .topbar {
+      display:flex; justify-content:space-between;
+      align-items:center; gap:16px; margin-bottom:24px;
+    }
+    .eyebrow {
+      color:var(--teal); text-transform:uppercase; font-size:10px;
+      font-weight:800; letter-spacing:1.6px; margin-bottom:8px;
+    }
+    h1 { font-size:clamp(24px,3vw,31px); margin:0; }
+    .subtitle { margin:8px 0 0; color:var(--muted); font-size:13px; }
+    .top-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .status-pill {
+      padding:9px 13px; border:1px solid #d9eee9;
+      background:#f0fbf8; color:#19836f; border-radius:999px;
+      font-size:11px; font-weight:750; white-space:nowrap;
+    }
+    .btn {
+      display:inline-flex; align-items:center; justify-content:center; gap:7px;
+      background:var(--navy); color:white; border:0;
+      border-radius:10px; padding:10px 15px; cursor:pointer;
+      font-size:12px; font-weight:700; transition:background .15s;
+    }
+    .btn:hover { background:#253954; }
+    .btn:disabled { opacity:.6; cursor:wait; }
+    .btn-teal { background:var(--teal); color:#0b1c24; }
+    .btn-teal:hover { background:#10a392; color:#fff; }
+    .btn-warn { background:#c87810; color:#fff; }
+    .btn-warn:hover { background:#a8630a; }
+    .btn-ghost { background:#eef2f7; color:#334155; }
+    .btn-ghost:hover { background:#e2e8f0; }
+    .btn-sm { padding:7px 11px; font-size:11px; border-radius:8px; }
+
+    .hero {
+      background:linear-gradient(115deg,#12223a,#1b3a52 70%,#176c71);
+      border-radius:18px; padding:23px 25px; color:white;
+      display:flex; align-items:center; justify-content:space-between;
+      gap:20px; margin-bottom:22px; position:relative;
+      overflow:hidden; box-shadow:var(--shadow);
+    }
+    .hero-kicker {
+      color:#80e5d7; text-transform:uppercase;
+      font-size:10px; letter-spacing:1.6px; font-weight:800;
+    }
+    .hero h2 { margin:8px 0; font-size:20px; }
+    .hero p { color:#c1d1df; font-size:12px; line-height:1.6; max-width:680px; }
+    .hero-badge {
+      min-width:112px; padding:13px 15px;
+      border:1px solid #ffffff28; border-radius:13px;
+      text-align:center; background:#ffffff0c;
+    }
+    .hero-badge strong { display:block; font-size:25px; }
+    .hero-badge span { color:#bfd2df; font-size:10px; }
+
+    .section-heading {
+      display:flex; justify-content:space-between;
+      align-items:end; gap:12px; margin:28px 0 13px;
+    }
+    .section-heading h2 { margin:0; font-size:16px; }
+    .section-heading p { color:var(--muted); margin:5px 0 0; font-size:12px; }
+    .section-meta { font-size:11px; color:var(--muted); }
+
+    .stats {
+      display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+      gap:14px;
+    }
+    .stats-3 {
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:14px; margin-bottom:16px;
+    }
+    .stat-card {
+      background:white; border:1px solid var(--line);
+      border-radius:15px; padding:17px; box-shadow:var(--shadow);
+      min-width:0;
+    }
+    .stat-top {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+    }
+    .stat-label { color:#718096; font-size:11px; font-weight:650; }
+    .stat-icon {
+      width:34px; height:34px; display:grid; place-items:center;
+      border-radius:10px; flex-shrink:0;
+    }
+    .icon-teal { background:#e5faf6; color:#109b8b; }
+    .icon-blue { background:#edf2ff; color:var(--blue); }
+    .icon-amber { background:#fff7e5; color:#c88a12; }
+    .icon-green { background:#e8f8f1; color:var(--green); }
+    .icon-red { background:#fdecee; color:var(--red); }
+    .stat-value {
+      font-size:29px; font-weight:800; margin:13px 0 5px;
+      overflow-wrap:anywhere;
+    }
+    .assessment-value { font-size:20px; }
+    .stat-foot { font-size:10px; color:#8793a6; }
+
+    .content-grid {
+      display:grid;
+      grid-template-columns:minmax(0,1.7fr) minmax(260px,.8fr);
+      gap:17px; align-items:stretch;
+    }
+    .two-col {
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:17px;
+    }
+    .panel {
+      background:white; border:1px solid var(--line);
+      border-radius:16px; padding:18px;
+      box-shadow:var(--shadow); min-width:0;
+      margin-bottom:16px;
+    }
+    .content-grid .panel { margin-bottom:0; }
+    .panel-head {
+      display:flex; justify-content:space-between;
+      align-items:flex-start; gap:12px; margin-bottom:15px;
+    }
+    .panel-head h3 { margin:0; font-size:14px; }
+    .panel-head p { margin:5px 0 0; font-size:11px; color:var(--muted); }
+    .tiny-tag {
+      background:#f2f5f9; color:#64748b;
+      border-radius:7px; padding:6px 9px;
+      font-size:10px; font-weight:700; white-space:nowrap;
+    }
+
+    #map, #routeMap {
+      height:390px; width:100%; border-radius:12px;
+      overflow:hidden; background:#e9eef5; z-index:1;
+    }
+    #routeMap { height:340px; }
+    .legend { display:flex; flex-wrap:wrap; gap:12px; margin-top:13px; }
+    .legend-item {
+      display:flex; align-items:center; gap:6px;
+      font-size:10px; color:#657187;
+    }
+    .legend-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+    .high { background:var(--red); }
+    .critical { background:var(--critical); }
+    .medium { background:var(--amber); }
+    .low { background:var(--green); }
+    .confirmed { background:var(--blue); }
+    .unconfirmed { background:#98a2b3; }
+
+    .severity-list { display:grid; gap:18px; margin-top:23px; }
+    .severity-row {
+      display:grid; grid-template-columns:10px 1fr auto;
+      gap:10px; align-items:center;
+    }
+    .severity-name { font-size:12px; font-weight:700; }
+    .severity-desc {
+      display:block; color:#8b96a8; font-size:10px; margin-top:4px;
+    }
+    .severity-count { font-size:20px; font-weight:800; }
+    .progress-track {
+      height:6px; border-radius:99px; background:#eef1f6;
+      margin-top:9px; overflow:hidden;
+    }
+    .progress-bar {
+      height:100%; border-radius:inherit; width:0;
+      transition:width .5s ease;
+    }
+    .bar-high { background:var(--red); }
+    .bar-medium { background:var(--amber); }
+    .bar-low { background:var(--green); }
+    .severity-summary {
+      background:#f6f8fb; border-radius:12px;
+      padding:13px; margin-top:24px;
+    }
+    .severity-summary strong { display:block; font-size:12px; }
+    .severity-summary p { color:var(--muted); font-size:10px; line-height:1.5; }
+
+    .form-grid {
+      display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+      gap:11px; margin-bottom:12px;
+    }
+    .field label {
+      display:block; font-size:11px; font-weight:700; color:#475569; margin-bottom:4px;
+    }
+    .field input, .field select {
+      width:100%; padding:8px 10px; border:1px solid #cbd5e1;
+      border-radius:8px; font-size:12px; background:#fff; color:var(--ink);
+    }
+
+    .badge {
+      display:inline-block; padding:4px 9px; border-radius:999px;
+      font-size:10px; font-weight:800; letter-spacing:.3px; white-space:nowrap;
+    }
+    .badge-high, .badge-critical, .badge-rough { background:#fee2e2; color:#b91c1c; }
+    .badge-medium, .badge-partial { background:#fef3c7; color:#92400e; }
+    .badge-low, .badge-normal, .badge-confirmed, .badge-sent, .badge-rec {
+      background:#dcfce7; color:#166534;
+    }
+    .badge-pending, .badge-demo { background:#e0e7ff; color:#3730a3; }
+    .badge-muted { background:#f1f5f9; color:#475569; }
+
+    .alert-box {
+      border-radius:11px; padding:12px 14px; font-size:12px; line-height:1.5;
+      margin:12px 0; border:1px solid transparent;
+    }
+    .alert-warn { background:#fff7ed; border-color:#fed7aa; color:#9a3412; }
+    .alert-danger { background:#fef2f2; border-color:#fecaca; color:#991b1b; font-weight:650; }
+    .alert-info { background:#f0fdfa; border-color:#99f6e4; color:#115e59; }
+
+    .media-pair {
+      display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+      gap:14px; margin-top:12px;
+    }
+    .media-pair img, .media-pair video {
+      width:100%; max-height:260px; object-fit:contain;
+      border-radius:10px; border:1px solid var(--line); background:#0f172a;
+    }
+    .media-caption { font-size:11px; font-weight:700; color:#475569; margin-bottom:5px; }
+
+    .table-wrap { overflow-x:auto; margin-top:12px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th, td {
+      text-align:left; padding:10px 9px; border-bottom:1px solid var(--line);
+      vertical-align:top;
+    }
+    th {
+      font-size:10px; text-transform:uppercase; letter-spacing:.8px;
+      color:#64748b; background:#f8fafc; white-space:nowrap;
+    }
+    tr.row-highlight { background:#f0fdfa; }
+
+    .btn-group { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+    .filter-pills { display:flex; flex-wrap:wrap; gap:6px; }
+    .filter-pill {
+      padding:6px 11px; border-radius:999px; border:1px solid var(--line);
+      background:#f8fafc; color:#475569; font-size:11px; font-weight:700; cursor:pointer;
+    }
+    .filter-pill.active { background:var(--navy); color:#fff; border-color:var(--navy); }
+
+    .footer-note {
+      display:flex; justify-content:space-between; gap:12px;
+      color:#8994a6; font-size:10px; margin-top:22px;
+    }
+    .leaflet-popup-content { line-height:1.7; font-size:12px; }
+    .leaflet-popup-content a { color:#0b9586; font-weight:700; }
+
+    @media(max-width:1120px) {
+      .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .content-grid, .two-col { grid-template-columns:1fr; }
+    }
+    @media(max-width:780px) {
+      .app { grid-template-columns:1fr; }
+      .sidebar { position:static; height:auto; padding:14px 16px; gap:12px; }
+      .sidebar .nav-label { display:block; margin:8px 0 5px; }
+      .sidebar nav { display:flex; gap:6px; overflow-x:auto; }
+      .sidebar nav .nav-item { white-space:nowrap; flex-shrink:0; }
+      .sidebar-bottom { display:none; }
+      main { padding:22px 15px 30px; }
+      .topbar { align-items:flex-start; flex-direction:column; }
+      .top-actions { width:100%; justify-content:space-between; }
+      .hero { padding:20px; }
+      #map, #routeMap { height:310px; }
+      .stats-3 { grid-template-columns:1fr; }
+    }
+    @media(max-width:420px) {
+      .stats { grid-template-columns:1fr 1fr; gap:9px; }
+      .stat-card { padding:13px; }
+      .stat-value { font-size:24px; }
+      .hero-badge { display:none; }
+      .panel { padding:13px; }
+    }
+  </style>
+</head>
+
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">〽</div>
+      <div>
+        <div class="brand-name">SmartRoad AI</div>
+        <div class="brand-sub">Road intelligence</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav aria-label="Main navigation">
+        <a href="#overview" class="nav-item active" data-target="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+          </svg>
+          Overview dashboard
+        </a>
+        <a href="#mapPanel" class="nav-item" data-target="mapPanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/>
+            <circle cx="12" cy="10" r="2.5"/>
+          </svg>
+          Detection map
+        </a>
+        <a href="#liveDetectionPanel" class="nav-item" data-target="liveDetectionPanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
+            <circle cx="12" cy="13" r="3.5"/>
+          </svg>
+          Live pothole AI
+        </a>
+        <a href="#roadConditionPanel" class="nav-item" data-target="roadConditionPanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 12h4l3-7 4 14 3-7h4"/>
+          </svg>
+          Road condition
+        </a>
+        <a href="#crowdPanel" class="nav-item" data-target="crowdPanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+          Crowd confirmation
+        </a>
+        <a href="#smsPanel" class="nav-item" data-target="smsPanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          SMS alerts
+        </a>
+        <a href="#ambulancePanel" class="nav-item" data-target="ambulancePanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 17h13V6H3zM16 10h4l2 3v4h-6z"/>
+            <circle cx="7" cy="17" r="2"/>
+            <circle cx="18" cy="17" r="2"/>
+          </svg>
+          Ambulance routing
+        </a>
+      </nav>
+    </div>
+
+    <div class="sidebar-bottom">
+      <strong><span class="live-dot"></span><span id="sidebarModeTitle">Monitoring workspace</span></strong>
+      <p id="sidebarModeDesc">Connected to SmartRoad-AI Flask + MySQL + YOLOv12 backend.</p>
+    </div>
+  </aside>
+
+  <main id="overview">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">Intelligent road monitoring</div>
+        <h1>Road Health Overview</h1>
+        <p class="subtitle">Unified MPU6050 vibration, YOLOv12 vision, rough-road analysis, crowd verification, SMS alerts &amp; ambulance routing.</p>
+      </div>
+      <div class="top-actions">
+        <div class="status-pill" id="modePill"><span class="live-dot"></span>System dashboard</div>
+        <button class="btn" id="refreshBtn" type="button">↻ Refresh data</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <div class="hero-kicker">SmartRoad intelligence</div>
+        <h2>Understand road conditions at a glance.</h2>
+        <p>Monitor vibration-confirmed and side-camera pothole detections, detect continuous rough/off-road stretches via 5-second video analysis, verify hazards across vehicles, and route ambulances safely.</p>
+      </div>
+      <div class="hero-badge">
+        <strong id="heroScore">--</strong>
+        <span>Road health / 100</span>
+      </div>
+    </section>
+
+    <div class="section-heading">
+      <div>
+        <h2>Key performance indicators</h2>
+        <p>Summary based on data stored in MySQL</p>
+      </div>
+      <span class="section-meta" id="lastUpdated">Waiting for data…</span>
+    </div>
+
+    <section class="stats" aria-label="Dashboard statistics">
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">Road assessment</span>
+          <span class="stat-icon icon-teal">✓</span>
+        </div>
+        <div class="stat-value assessment-value" id="assessment">Loading…</div>
+        <div class="stat-foot">Current overall assessment</div>
+      </article>
+
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">Road health score</span>
+          <span class="stat-icon icon-blue">◉</span>
+        </div>
+        <div class="stat-value"><span id="healthScore">--</span><span style="font-size:13px;color:#8a96a8"> / 100</span></div>
+        <div class="stat-foot">Higher score indicates better health</div>
+      </article>
+
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">Total detections</span>
+          <span class="stat-icon icon-amber">⚠</span>
+        </div>
+        <div class="stat-value" id="detections">0</div>
+        <div class="stat-foot">Recorded road issue events</div>
+      </article>
+
+      <article class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">Reporting vehicles</span>
+          <span class="stat-icon icon-green">▣</span>
+        </div>
+        <div class="stat-value" id="vehicles">0</div>
+        <div class="stat-foot">Unique vehicles reported</div>
+      </article>
+    </section>
+
+    <div class="section-heading">
+      <div>
+        <h2>Detection intelligence</h2>
+        <p>Geographic map and severity distribution</p>
+      </div>
+    </div>
+
+    <section class="content-grid">
+      <article class="panel" id="mapPanel">
+        <div class="panel-head">
+          <div><h3>Road issue locations</h3><p>Select a map marker to inspect method, confidence, and crowd confirmation.</p></div>
+          <span class="tiny-tag">GPS map</span>
+        </div>
+        <div id="map" aria-label="Map of detected road issues"></div>
+        <div class="legend">
+          <span class="legend-item"><i class="legend-dot critical"></i>Critical</span>
+          <span class="legend-item"><i class="legend-dot high"></i>High severity</span>
+          <span class="legend-item"><i class="legend-dot medium"></i>Medium severity</span>
+          <span class="legend-item"><i class="legend-dot low"></i>Low severity</span>
+          <span class="legend-item"><i class="legend-dot confirmed"></i>Crowd confirmed</span>
+        </div>
+        <p class="stat-foot" id="mapMessage" aria-live="polite"></p>
+      </article>
+
+      <article class="panel" id="insightsPanel">
+        <div class="panel-head">
+          <div><h3>Severity breakdown</h3><p>Distribution of recorded detections</p></div>
+          <span class="tiny-tag">By level</span>
+        </div>
+        <div class="severity-list">
+          <div>
+            <div class="severity-row"><i class="legend-dot high"></i><div><span class="severity-name">High / Critical severity</span><span class="severity-desc">Needs priority review</span></div><strong class="severity-count" id="highCount">0</strong></div>
+            <div class="progress-track"><div class="progress-bar bar-high" id="highBar"></div></div>
+          </div>
+          <div>
+            <div class="severity-row"><i class="legend-dot medium"></i><div><span class="severity-name">Medium severity</span><span class="severity-desc">Schedule maintenance</span></div><strong class="severity-count" id="mediumCount">0</strong></div>
+            <div class="progress-track"><div class="progress-bar bar-medium" id="mediumBar"></div></div>
+          </div>
+          <div>
+            <div class="severity-row"><i class="legend-dot low"></i><div><span class="severity-name">Low severity</span><span class="severity-desc">Monitor for changes</span></div><strong class="severity-count" id="lowCount">0</strong></div>
+            <div class="progress-track"><div class="progress-bar bar-low" id="lowBar"></div></div>
+          </div>
+        </div>
+        <div class="severity-summary">
+          <strong id="priorityTitle">Severity summary</strong>
+          <p id="priorityText">Severity statistics will appear here once detection data loads.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- SECTION A: LIVE POTHOLE DETECTION -->
+    <div class="section-heading" id="liveDetectionPanel">
+      <div>
+        <h2>A. Live Pothole Detection (YOLOv12 + ESP32-CAM / Simulation)</h2>
+        <p>Test vibration-triggered camera verification or visual-only side-pothole detection without hardware</p>
+      </div>
+      <span class="tiny-tag">YOLOv12s RDD2022</span>
+    </div>
+
+    <section class="panel">
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; padding:12px 14px; margin-bottom:14px; border:1px solid #d5e0ec; border-radius:10px; background:#f8fafc;">
+        <div class="field" style="flex:1; min-width:240px; margin:0;">
+          <label for="esp32CamUrl">ESP32-CAM Capture URL (Hardware Mode)</label>
+          <input type="text" id="esp32CamUrl" placeholder="http://192.168.x.x/capture">
+        </div>
+        <button type="button" class="btn" id="saveCamUrlBtn" style="background:#1e3a8a;">Connect ESP32-CAM</button>
+        <span class="tiny-tag" id="esp32CamBadge">Simulation Mode</span>
+      </div>
+
+      <form id="imageDetectForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="imgWorkflow">Workflow Mode</label>
+            <select id="imgWorkflow">
+              <option value="vibration_verify">MPU6050 Vibration &rarr; Camera Verify (Primary IoT)</option>
+              <option value="visual_only">Visual-Only / Side Pothole (No Vibration)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="imgFile">Road Image (Optional if ESP32-CAM connected)</label>
+            <input type="file" id="imgFile" name="image" accept=".jpg,.jpeg,.png,.webp,.bmp">
+          </div>
+          <div class="field">
+            <label for="imgVehicle">Vehicle ID</label>
+            <input type="text" id="imgVehicle" name="vehicle_id" value="ESP32-01">
+          </div>
+          <div class="field">
+            <label for="imgAccel">Vibration (g)</label>
+            <input type="number" step="0.01" id="imgAccel" name="acceleration" value="2.45">
+          </div>
+          <div class="field">
+            <label for="imgLat">Latitude</label>
+            <input type="number" step="any" id="imgLat" name="latitude" value="12.9716">
+          </div>
+          <div class="field">
+            <label for="imgLng">Longitude</label>
+            <input type="number" step="any" id="imgLng" name="longitude" value="77.5946">
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+          <button type="submit" class="btn" id="imgSubmitBtn">Analyze Image with YOLOv12</button>
+          <button type="button" class="btn" id="camCaptureBtn" style="background:#0f766e;">Capture from ESP32-CAM &amp; Analyze</button>
+        </div>
+      </form>
+
+      <div id="imgLiveResult" style="display:none; margin-top:14px;">
+        <div class="alert-box alert-info" id="imgLiveSummary"></div>
+        <div class="media-pair">
+          <div>
+            <div class="media-caption">Original Image</div>
+            <img id="liveOrigImg" alt="Original road image">
+          </div>
+          <div>
+            <div class="media-caption">YOLOv12 Bounding-Box Detection</div>
+            <img id="liveAnnotImg" alt="Annotated YOLOv12 bounding boxes">
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Vehicle</th>
+              <th>Result</th>
+              <th>Confidence</th>
+              <th>Severity</th>
+              <th>GPS</th>
+              <th>Preview</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="imageAnalysesBody">
+            <tr><td colspan="8">Loading recent image detections…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION B: ROAD CONDITION MONITORING -->
+    <div class="section-heading" id="roadConditionPanel">
+      <div>
+        <h2>B. Road Condition Monitoring &amp; 5-Second Video Analysis</h2>
+        <p>Distinguishes isolated potholes from continuous rough/unpaved roads with automatic recovery</p>
+      </div>
+      <span class="badge badge-normal" id="roadStateBadge">State: NORMAL</span>
+    </div>
+
+    <section class="two-col">
+      <article class="panel">
+        <div class="panel-head">
+          <div><h3>Vibration State Simulator &amp; Monitor</h3><p>Stream simulated MPU6050 bursts or monitor active hardware state</p></div>
+          <span class="tiny-tag">State Machine</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="rcVehicle">Vehicle ID</label>
+            <input id="rcVehicle" value="SIM_ROVER_01">
+          </div>
+          <div class="field">
+            <label for="rcLat">Latitude</label>
+            <input id="rcLat" type="number" step="any" value="12.9716">
+          </div>
+          <div class="field">
+            <label for="rcLng">Longitude</label>
+            <input id="rcLng" type="number" step="any" value="77.5946">
+          </div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-teal btn-sm" onclick="simTelemetry('normal')">Normal (0.9g)</button>
+          <button type="button" class="btn btn-sm" onclick="simTelemetry('spike')">Isolated Spike (2.5g)</button>
+          <button type="button" class="btn btn-warn btn-sm" onclick="simTelemetry('continuous')">5s Continuous Vibration (2.1g)</button>
+          <button type="button" class="btn btn-teal btn-sm" onclick="simTelemetry('recover')">Return to Normal (5s)</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetVehicleState()">Reset State</button>
+        </div>
+        <div id="rcAlertBanner" class="alert-box alert-info">Current mode: Normal road monitoring active.</div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div><h3>5-Second Rough-Road Video Classification</h3><p>Combines YOLOv12 + OpenCV surface cues (never vibration alone)</p></div>
+          <span class="tiny-tag">Video AI</span>
+        </div>
+        <form id="videoAnalyzeForm">
+          <div class="form-grid">
+            <div class="field">
+              <label for="vidFile">Road Video (MP4 / AVI / MOV / WEBM)</label>
+              <input type="file" id="vidFile" name="video" accept=".mp4,.avi,.mov,.mkv,.webm">
+            </div>
+            <div class="field">
+              <label for="vidAvgAccel">Avg Vibration (g)</label>
+              <input type="number" step="0.01" id="vidAvgAccel" name="avg_acceleration" value="2.05">
+            </div>
+          </div>
+          <button type="submit" class="btn" id="vidSubmitBtn">Analyze 5s Road Video</button>
+        </form>
+        <div id="vidResultBox" style="display:none; margin-top:12px;">
+          <div id="vidResultAlert" class="alert-box alert-danger"></div>
+          <div class="media-pair">
+            <div>
+              <div class="media-caption">Recorded / Uploaded 5s Video</div>
+              <video id="vidPlayer" controls></video>
+            </div>
+            <div>
+              <div class="media-caption">Analyzed Frame Preview</div>
+              <img id="vidPreviewImg" alt="Video preview frame">
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel" style="margin-top:17px;">
+      <div class="panel-head">
+        <div><h3>Recorded Road-Condition Events</h3><p>Stored classifications, vibration duration, and video references</p></div>
+        <span class="tiny-tag">MySQL History</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Vehicle</th>
+              <th>Classification</th>
+              <th>Avg / Max (g)</th>
+              <th>Potholes / Cracks</th>
+              <th>Media</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="roadEventsBody">
+            <tr><td colspan="7">Loading road condition events…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION C: CROWD CONFIRMATION -->
+    <div class="section-heading" id="crowdPanel">
+      <div>
+        <h2>C. Crowd Confirmation</h2>
+        <p>Groups nearby detections (25m radius) and counts distinct vehicles: 1 Pending &middot; 2 Partially Verified &middot; 3+ Crowd Confirmed</p>
+      </div>
+      <div class="filter-pills" id="crowdFilters">
+        <button type="button" class="filter-pill active" data-status="ALL">All</button>
+        <button type="button" class="filter-pill" data-status="CROWD_CONFIRMED">Crowd Confirmed</button>
+        <button type="button" class="filter-pill" data-status="PARTIALLY_VERIFIED">Partially Verified</button>
+        <button type="button" class="filter-pill" data-status="PENDING">Pending</button>
+      </div>
+    </div>
+
+    <section class="stats-3">
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">Pending (1 vehicle)</span><span class="stat-icon icon-blue">1</span></div>
+        <div class="stat-value" id="crowdPendingCount">0</div>
+        <div class="stat-foot">Awaiting independent reports</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">Partially Verified (2 vehicles)</span><span class="stat-icon icon-amber">2</span></div>
+        <div class="stat-value" id="crowdPartialCount">0</div>
+        <div class="stat-foot">Corroborated by 2 vehicles</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">Crowd Confirmed (3+ vehicles)</span><span class="stat-icon icon-green">3+</span></div>
+        <div class="stat-value" id="crowdConfirmedCount">0</div>
+        <div class="stat-foot">Verified hazards triggering SMS</div>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Cluster</th>
+              <th>Location (Google Maps)</th>
+              <th>Unique Vehicles</th>
+              <th>Reports</th>
+              <th>Severity</th>
+              <th>Methods</th>
+              <th>Status</th>
+              <th>SMS</th>
+            </tr>
+          </thead>
+          <tbody id="crowdTableBody">
+            <tr><td colspan="8">Loading crowd confirmation clusters…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION D: SMS ALERTS -->
+    <div class="section-heading" id="smsPanel">
+      <div>
+        <h2>D. Administrator SMS Alerts</h2>
+        <p>Automatic alerts on crowd confirmation with duplicate prevention and safe Demo Mode</p>
+      </div>
+      <button type="button" class="btn btn-sm" id="testSmsBtn">Send Test Admin SMS</button>
+    </div>
+
+    <section class="panel">
+      <div id="smsGatewayBanner" class="alert-box alert-warn">Checking SMS gateway configuration…</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Status</th>
+              <th>Recipient</th>
+              <th>Severity / Vehicles</th>
+              <th>Message</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="smsTableBody">
+            <tr><td colspan="6">Loading SMS notification history…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION E: AMBULANCE ROUTE OPTIMIZATION -->
+    <div class="section-heading" id="ambulancePanel">
+      <div>
+        <h2>E. Ambulance Route Optimization</h2>
+        <p>Compares alternative routes using travel time and MySQL pothole severity risk (Route Cost = Time + Pothole Risk Penalty)</p>
+      </div>
+      <span class="tiny-tag" id="routingModeTag">Demo / API Ready</span>
+    </div>
+
+    <section class="panel">
+      <form id="routeForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="routeOrigin">Starting Location (Name or lat,lng)</label>
+            <input id="routeOrigin" list="locationPresets" value="RR Nagar" placeholder="e.g. RR Nagar or 12.9234, 77.5066" required>
+          </div>
+          <div class="field">
+            <label for="routeDest">Destination (Name or lat,lng)</label>
+            <input id="routeDest" list="locationPresets" value="MG Road" placeholder="e.g. MG Road or 12.9756, 77.6066" required>
+          </div>
+        </div>
+        <datalist id="locationPresets"></datalist>
+        <div class="btn-group">
+          <button type="submit" class="btn" id="routeSubmitBtn">Find Optimal Ambulance Route</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="quickRoute('RR Nagar','MG Road')">Demo: RR Nagar &rarr; MG Road</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="quickRoute('Victoria Hospital','Manipal Hospital')">Demo: Victoria &rarr; Manipal Hospital</button>
+        </div>
+      </form>
+
+      <div id="routeRecommendationBox" class="alert-box alert-info" style="display:none;"></div>
+
+      <div id="routeMap" aria-label="Ambulance alternative routes map" style="margin-top:12px;"></div>
+      <div class="legend">
+        <span class="legend-item"><i class="legend-dot low"></i>Recommended route</span>
+        <span class="legend-item"><i class="legend-dot high"></i>Higher-risk / alternative route</span>
+        <span class="legend-item"><i class="legend-dot medium"></i>Pothole cluster along route</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Route</th>
+              <th>Est. Time</th>
+              <th>Distance</th>
+              <th>Total Potholes</th>
+              <th>Low / Med / High / Crit</th>
+              <th>Risk Penalty</th>
+              <th>Route Score</th>
+              <th>Route Cost</th>
+              <th>Recommendation</th>
+            </tr>
+          </thead>
+          <tbody id="routeTableBody">
+            <tr><td colspan="9">Enter origin and destination above and click "Find Optimal Ambulance Route".</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      <span><i class="live-dot"></i>Dashboard connected to SmartRoad-AI API</span>
+      <span>Map tiles © OpenStreetMap contributors</span>
+    </footer>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const API_BASE = window.location.origin;
+  const $ = id => document.getElementById(id);
+
+  let map = null;
+  let markerLayer = null;
+  let routeMap = null;
+  let routeLayer = null;
+  let allCrowdClusters = [];
+  let activeCrowdFilter = "ALL";
+
+  function initialiseMaps() {
+    if (!window.L) {
+      $("mapMessage").textContent =
+        "Map library could not load. Check your internet connection and refresh.";
+      return;
+    }
+
+    map = L.map("map").setView([12.9716, 77.5946], 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    markerLayer = L.layerGroup().addTo(map);
+
+    routeMap = L.map("routeMap").setView([12.96, 77.57], 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(routeMap);
+    routeLayer = L.layerGroup().addTo(routeMap);
+  }
+
+  function getDetectionArray(data) {
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.detections)) return data.detections;
+    return [];
+  }
+
+  function getCoordinates(d) {
+    const lat = Number(d.latitude ?? d.lat);
+    const lng = Number(d.longitude ?? d.long ?? d.lng);
+    if (
+      !Number.isFinite(lat) || !Number.isFinite(lng) ||
+      lat < -90 || lat > 90 || lng < -180 || lng > 180 ||
+      (lat === 0 && lng === 0)
+    ) return null;
+    return [lat, lng];
+  }
+
+  function markerColor(severity) {
+    const s = String(severity || "").toUpperCase();
+    if (s === "CRITICAL") return "#991b1b";
+    if (s === "HIGH") return "#e64f62";
+    if (s === "MEDIUM") return "#eaa52a";
+    return "#20a779";
+  }
+
+  function severityBadge(sev) {
+    const s = String(sev || "LOW").toUpperCase();
+    const cls = s === "CRITICAL" ? "badge-critical" : s === "HIGH" ? "badge-high" : s === "MEDIUM" ? "badge-medium" : "badge-low";
+    return `<span class="badge ${cls}">${escapeHTML(s)}</span>`;
+  }
+
+  function crowdBadge(status) {
+    const st = String(status || "PENDING").toUpperCase();
+    if (st === "CROWD_CONFIRMED") return `<span class="badge badge-confirmed">CROWD CONFIRMED</span>`;
+    if (st === "PARTIALLY_VERIFIED") return `<span class="badge badge-partial">PARTIALLY VERIFIED</span>`;
+    return `<span class="badge badge-pending">PENDING</span>`;
+  }
+
+  async function fetchJSON(path, fallback = null) {
+    try {
+      const response = await fetch(`${API_BASE}${path}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      console.warn(`Unable to load ${path}:`, error);
+      return fallback;
+    }
+  }
+
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;",
+      '"':"&quot;", "'":"&#39;"
+    }[c]));
+  }
+
+  function renderCrowdTable() {
+    const tbody = $("crowdTableBody");
+    const rows = activeCrowdFilter === "ALL"
+      ? allCrowdClusters
+      : allCrowdClusters.filter(c => (c.confirmation_status || "PENDING") === activeCrowdFilter);
+
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="8">No pothole clusters match filter "${escapeHTML(activeCrowdFilter)}".</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows.map(c => {
+      const mapsUrl = `https://www.google.com/maps?q=${c.latitude},${c.longitude}`;
+      const vehiclesList = Array.isArray(c.vehicles) ? c.vehicles.join(", ") : "";
+      const methodsList = Array.isArray(c.detection_methods) ? c.detection_methods.join(", ") : "VIBRATION";
+      const smsText = c.sms_sent
+        ? `<span class="badge badge-sent">Alert Logged</span>`
+        : `<span class="badge badge-muted">Not Sent</span>`;
+      return `
+        <tr>
+          <td>#${escapeHTML(c.cluster_id ?? "-")}</td>
+          <td>${Number(c.latitude).toFixed(4)}, ${Number(c.longitude).toFixed(4)}<br><a href="${mapsUrl}" target="_blank" rel="noopener">Google Maps ↗</a></td>
+          <td><strong>${escapeHTML(c.unique_vehicles)}</strong><br><span style="color:#64748b;font-size:10px">${escapeHTML(vehiclesList)}</span></td>
+          <td>${escapeHTML(c.total_reports ?? c.unique_vehicles)}</td>
+          <td>${severityBadge(c.severity)}</td>
+          <td>${escapeHTML(methodsList)}</td>
+          <td>${crowdBadge(c.confirmation_status || c.confirmation)}</td>
+          <td>${smsText}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  async function loadDashboard() {
+    const refreshButton = $("refreshBtn");
+    refreshButton.disabled = true;
+    refreshButton.textContent = "Loading…";
+
+    try {
+      const [
+        sysStatus,
+        assessmentData,
+        healthData,
+        detectionData,
+        crowdData,
+        crowdSummary,
+        imageAnalyses,
+        roadEvents,
+        vehicleState,
+        smsData,
+        presetsData
+      ] = await Promise.all([
+        fetchJSON("/api/system-status"),
+        fetchJSON("/api/final-assessment"),
+        fetchJSON("/api/road-health"),
+        fetchJSON("/api/detections", []),
+        fetchJSON("/api/crowd-confirmation", []),
+        fetchJSON("/api/crowd-confirmation/summary"),
+        fetchJSON("/api/image-analyses?limit=8", []),
+        fetchJSON("/api/road-condition/events?limit=8", []),
+        fetchJSON(`/api/road-condition/state?vehicle_id=${encodeURIComponent($("rcVehicle").value)}`),
+        fetchJSON("/api/sms-alerts?limit=15"),
+        fetchJSON("/api/ambulance-routes/presets")
+      ]);
+
+      if (sysStatus) {
+        $("modePill").innerHTML = `<span class="live-dot"></span>${sysStatus.mode === "HARDWARE" ? "Hardware Mode (ESP32-CAM)" : "Simulation & IoT Ready"}`;
+        $("sidebarModeTitle").textContent = sysStatus.mode === "HARDWARE" ? "Hardware Mode" : "Simulation / Hybrid";
+        $("sidebarModeDesc").textContent = sysStatus.yolo_model_present
+          ? "YOLOv12s RDD2022 model ready. Test with uploads or ESP32."
+          : "YOLOv12 weights missing — check ai/ folder.";
+        if (document.activeElement !== $("esp32CamUrl")) {
+          $("esp32CamUrl").value = sysStatus.esp32_cam_capture_url || "";
+        }
+        $("esp32CamBadge").textContent = sysStatus.esp32_cam_configured
+          ? "Hardware Mode: ESP32-CAM Connected"
+          : "Simulation Mode (No CAM URL)";
+      }
+
+      const detections = getDetectionArray(detectionData);
+      $("assessment").textContent = assessmentData?.assessment ?? "Unavailable";
+      $("detections").textContent = assessmentData?.total_detections ?? detections.length;
+      $("vehicles").textContent = assessmentData?.unique_vehicles ?? healthData?.unique_vehicles ?? 0;
+
+      const score = healthData?.health_score;
+      $("healthScore").textContent = score ?? "--";
+      $("heroScore").textContent = score ?? "--";
+
+      let high = 0, medium = 0, low = 0;
+      detections.forEach(d => {
+        const sev = String(d.severity || "").toUpperCase();
+        if (sev === "HIGH" || sev === "CRITICAL") high++;
+        else if (sev === "MEDIUM") medium++;
+        else if (sev === "LOW") low++;
+      });
+
+      $("highCount").textContent = high;
+      $("mediumCount").textContent = medium;
+      $("lowCount").textContent = low;
+
+      const total = high + medium + low;
+      $("highBar").style.width = `${total ? high / total * 100 : 0}%`;
+      $("mediumBar").style.width = `${total ? medium / total * 100 : 0}%`;
+      $("lowBar").style.width = `${total ? low / total * 100 : 0}%`;
+
+      if (!total) {
+        $("priorityTitle").textContent = "No severity data yet";
+        $("priorityText").textContent = "Detection records will appear here when data is available.";
+      } else {
+        const top = high >= medium && high >= low ? "High/Critical" : medium >= low ? "Medium" : "Low";
+        $("priorityTitle").textContent = `${top} severity is the largest group`;
+        $("priorityText").textContent =
+          `${total} detections: ${high} high/critical, ${medium} medium, and ${low} low.`;
+      }
+
+      // Crowd confirmation lookup & section C
+      allCrowdClusters = Array.isArray(crowdData) ? crowdData : (crowdData?.locations || []);
+      const crowdMap = new Map();
+      allCrowdClusters.forEach(c => {
+        const lat = Number(c.latitude);
+        const lng = Number(c.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          crowdMap.set(`${lat.toFixed(4)},${lng.toFixed(4)}`, c);
+        }
+      });
+
+      if (crowdSummary) {
+        $("crowdPendingCount").textContent = crowdSummary.pending ?? 0;
+        $("crowdPartialCount").textContent = crowdSummary.partially_verified ?? 0;
+        $("crowdConfirmedCount").textContent = crowdSummary.crowd_confirmed ?? 0;
+      }
+      renderCrowdTable();
+
+      // Detection map markers
+      if (map && markerLayer) {
+        markerLayer.clearLayers();
+        const validPoints = [];
+
+        detections.forEach(d => {
+          const coords = getCoordinates(d);
+          if (!coords) return;
+          validPoints.push(coords);
+
+          const severity = String(d.severity || "LOW").toUpperCase();
+          const color = markerColor(severity);
+          const marker = L.circleMarker(coords, {
+            radius: 8, color, fillColor: color, fillOpacity: 0.85, weight: 2
+          }).addTo(markerLayer);
+
+          const key = `${coords[0].toFixed(4)},${coords[1].toFixed(4)}`;
+          const crowd = crowdMap.get(key);
+          const crowdText = crowd
+            ? `${crowd.unique_vehicles ?? 0} vehicle(s) · ${crowd.confirmation_status || crowd.confirmation || "PENDING"}`
+            : "Pending grouping";
+
+          const confidence = d.ai_confidence == null ? "N/A" : Number(d.ai_confidence).toFixed(2);
+          const mapsUrl = `https://www.google.com/maps?q=${coords[0]},${coords[1]}`;
+
+          const popup = document.createElement("div");
+          popup.innerHTML =
+            `<strong>Road issue #${escapeHTML(d.id)}</strong><br>` +
+            `Vehicle: ${escapeHTML(d.vehicle_id ?? "N/A")}<br>` +
+            `Method: <b>${escapeHTML(d.detection_method ?? "VIBRATION")}</b><br>` +
+            `Severity: <b>${escapeHTML(severity)}</b><br>` +
+            `Acceleration: ${escapeHTML(d.acceleration ?? "N/A")} g<br>` +
+            `AI confidence: ${escapeHTML(confidence)}<br>` +
+            `Crowd status: ${escapeHTML(crowdText)}<br>` +
+            `Detected at: ${escapeHTML(d.detected_at ?? "N/A")}<br>` +
+            `<a href="${mapsUrl}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>`;
+          marker.bindPopup(popup);
+        });
+
+        if (validPoints.length) {
+          map.fitBounds(L.latLngBounds(validPoints), { padding: [25, 25], maxZoom: 15 });
+          $("mapMessage").textContent = `${validPoints.length} detection location(s) shown on the map.`;
+        } else {
+          $("mapMessage").textContent = "No valid GPS coordinates found in the current detection records.";
+        }
+        setTimeout(() => map.invalidateSize(), 150);
+      }
+
+      // Section A: Recent YOLOv12 Image Scans
+      const imgList = Array.isArray(imageAnalyses) ? imageAnalyses : [];
+      $("imageAnalysesBody").innerHTML = imgList.length
+        ? imgList.map(item => `
+            <tr>
+              <td>#${escapeHTML(item.id)}</td>
+              <td>${escapeHTML(item.vehicle_id)}<br><span style="color:#64748b;font-size:10px">${escapeHTML(item.source_mode)}</span></td>
+              <td><span class="badge ${item.pothole_detected ? "badge-high" : "badge-low"}">${escapeHTML(item.status_label)}</span></td>
+              <td>${item.max_confidence != null ? Number(item.max_confidence).toFixed(2) : "—"}</td>
+              <td>${item.severity ? severityBadge(item.severity) : "—"}</td>
+              <td>${item.latitude != null && item.longitude != null ? `${Number(item.latitude).toFixed(4)}, ${Number(item.longitude).toFixed(4)}` : "N/A"}</td>
+              <td>${item.annotated_image_url ? `<a href="${escapeHTML(item.annotated_image_url)}" target="_blank">View Annotated ↗</a>` : "—"}</td>
+              <td>${escapeHTML(item.created_at || "")}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="8">No image inspections stored yet. Upload an image above to test YOLOv12.</td></tr>`;
+
+      // Section B: Vehicle State & Road Condition Events
+      if (vehicleState) {
+        updateRoadStateUI(vehicleState.current_state, vehicleState.last_condition);
+      }
+      const rcList = Array.isArray(roadEvents) ? roadEvents : [];
+      $("roadEventsBody").innerHTML = rcList.length
+        ? rcList.map(ev => {
+            const poor = /rough|unpaved|gravel/i.test(ev.road_condition || "");
+            const mediaLinks = [
+              ev.video_url ? `<a href="${escapeHTML(ev.video_url)}" target="_blank">Video ↗</a>` : "",
+              ev.preview_image_url ? `<a href="${escapeHTML(ev.preview_image_url)}" target="_blank">Preview ↗</a>` : ""
+            ].filter(Boolean).join(" · ") || (ev.camera_available ? "—" : "Camera unavailable");
+            return `
+              <tr>
+                <td>#${escapeHTML(ev.id)}</td>
+                <td>${escapeHTML(ev.vehicle_id)}</td>
+                <td><span class="badge ${poor ? "badge-rough" : "badge-normal"}">${escapeHTML(ev.road_condition)}</span></td>
+                <td>${Number(ev.avg_acceleration || 0).toFixed(2)} / ${Number(ev.max_acceleration || 0).toFixed(2)} g</td>
+                <td>${escapeHTML(ev.potholes_in_video ?? 0)} / ${escapeHTML(ev.cracks_in_video ?? 0)}</td>
+                <td>${mediaLinks}</td>
+                <td>${escapeHTML(ev.created_at || "")}</td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="7">No rough-road video events recorded yet.</td></tr>`;
+
+      // Section D: SMS Alerts
+      if (smsData) {
+        const gw = smsData.gateway || {};
+        $("smsGatewayBanner").className = `alert-box ${gw.demo_mode ? "alert-warn" : "alert-info"}`;
+        $("smsGatewayBanner").textContent = gw.message || "SMS gateway status loaded.";
+
+        const notes = Array.isArray(smsData.notifications) ? smsData.notifications : [];
+        $("smsTableBody").innerHTML = notes.length
+          ? notes.map(n => {
+              const stCls = n.status === "SENT" ? "badge-sent" : n.status === "DEMO_NOT_SENT" ? "badge-demo" : "badge-high";
+              return `
+                <tr>
+                  <td>#${escapeHTML(n.id)}</td>
+                  <td><span class="badge ${stCls}">${escapeHTML(n.status)}</span></td>
+                  <td>${escapeHTML(n.recipient)}</td>
+                  <td>${severityBadge(n.severity)} · ${escapeHTML(n.confirmation_count)} vehicle(s)</td>
+                  <td>${escapeHTML(n.message_body)}</td>
+                  <td>${escapeHTML(n.created_at || "")}</td>
+                </tr>
+              `;
+            }).join("")
+          : `<tr><td colspan="6">No SMS alerts triggered yet. Alerts trigger automatically when 3+ distinct vehicles confirm a pothole, or click "Send Test Admin SMS".</td></tr>`;
+      }
+
+      // Section E: Routing presets
+      if (presetsData && Array.isArray(presetsData.presets)) {
+        $("locationPresets").innerHTML = presetsData.presets
+          .map(p => `<option value="${escapeHTML(p.label)}">`)
+          .join("");
+        $("routingModeTag").textContent = presetsData.api_key_configured
+          ? `Provider: ${presetsData.routing_provider.toUpperCase()}`
+          : "Demo Routing Mode";
+      }
+
+      $("lastUpdated").textContent = `Updated ${new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", second:"2-digit" })}`;
+    } catch (error) {
+      console.error("Dashboard loading error:", error);
+      $("mapMessage").textContent = "Some dashboard data could not be loaded. Check the Flask terminal.";
+    } finally {
+      refreshButton.disabled = false;
+      refreshButton.textContent = "↻ Refresh data";
+    }
+  }
+
+  // Section A handler
+  $("imgWorkflow").addEventListener("change", () => {
+    $("imgAccel").value = $("imgWorkflow").value === "visual_only" ? "0" : "2.45";
+  });
+
+  $("saveCamUrlBtn").addEventListener("click", async () => {
+    const btn = $("saveCamUrlBtn");
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    try {
+      const res = await fetch(`${API_BASE}/api/esp32-cam/config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ capture_url: $("esp32CamUrl").value.trim() })
+      });
+      const data = await res.json();
+      $("esp32CamUrl").value = data.capture_url || "";
+      await loadDashboard();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Connect ESP32-CAM";
+    }
+  });
+
+  async function runImageAnalysis(forceEsp32Cam) {
+    const btn = forceEsp32Cam ? $("camCaptureBtn") : $("imgSubmitBtn");
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = forceEsp32Cam ? "Capturing from ESP32-CAM…" : "Running YOLOv12…";
+    try {
+      const fd = new FormData($("imageDetectForm"));
+      if (forceEsp32Cam) {
+        fd.delete("image");
+        fd.append("force_capture", "true");
+      }
+      const isVib = $("imgWorkflow").value === "vibration_verify";
+      const endpoint = isVib ? "/api/vibration-capture" : "/api/detect-image";
+      if (!isVib) fd.append("source_mode", forceEsp32Cam ? "camera" : "upload");
+
+      const res = await fetch(`${API_BASE}${endpoint}`, { method: "POST", body: fd });
+      const data = await res.json();
+      $("imgLiveResult").style.display = "block";
+      if (!res.ok) {
+        $("imgLiveSummary").className = "alert-box alert-danger";
+        $("imgLiveSummary").textContent = data.message || "Detection failed.";
+        return;
+      }
+      $("imgLiveSummary").className = `alert-box ${data.pothole_detected ? "alert-danger" : "alert-info"}`;
+      $("imgLiveSummary").innerHTML = data.pothole_detected
+        ? `<strong>${escapeHTML(data.status_label)}</strong> &mdash; Potholes: <b>${data.pothole_count}</b> | Confidence: <b>${data.max_confidence}</b> | Severity: <b>${escapeHTML(data.severity)}</b> | Method: <b>${escapeHTML(data.detection_method)}</b> | Cluster: <b>#${escapeHTML(data.cluster_id)} (${escapeHTML(data.confirmation_status)})</b>`
+        : `<strong>${escapeHTML(data.status_label)}</strong> &mdash; ${escapeHTML(data.message || "No pothole (D40) detected.")}`;
+
+      if (data.original_image_url) $("liveOrigImg").src = data.original_image_url;
+      if (data.annotated_image_url) $("liveAnnotImg").src = data.annotated_image_url;
+      await loadDashboard();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+
+  $("imageDetectForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    runImageAnalysis(false);
+  });
+
+  $("camCaptureBtn").addEventListener("click", () => {
+    runImageAnalysis(true);
+  });
+
+  // Section B handlers
+  function updateRoadStateUI(state, condition, alertMsg) {
+    const st = String(state || "NORMAL").toUpperCase();
+    const badge = $("roadStateBadge");
+    badge.textContent = `State: ${st}`;
+    badge.className = "badge " + (st === "ROUGH_ROAD_ANALYSIS" ? "badge-rough" : st === "POTHOLE_EVENT" ? "badge-partial" : "badge-normal");
+
+    const banner = $("rcAlertBanner");
+    if (st === "ROUGH_ROAD_ANALYSIS") {
+      banner.className = "alert-box alert-danger";
+      banner.textContent = alertMsg || "Rough-Road Analysis Mode active — 5s video capture triggered and repeated individual pothole images suppressed.";
+    } else if (st === "POTHOLE_EVENT") {
+      banner.className = "alert-box alert-warn";
+      banner.textContent = alertMsg || "Isolated impact spike detected (POTHOLE_EVENT) — trigger single camera frame verification.";
+    } else {
+      banner.className = "alert-box alert-info";
+      banner.textContent = alertMsg || `State: NORMAL (${condition || "Normal road"}). Standard pothole detection active.`;
+    }
+  }
+
+  async function simTelemetry(mode) {
+    const lat = Number($("rcLat").value);
+    const lng = Number($("rcLng").value);
+    let samples = [];
+    if (mode === "normal") samples = [{ acceleration: 0.92, latitude: lat, longitude: lng, timestamp_offset_sec: 0 }];
+    else if (mode === "spike") samples = [{ acceleration: 2.50, latitude: lat, longitude: lng, timestamp_offset_sec: 0 }];
+    else if (mode === "continuous") samples = [0,1,2,3,4,5].map(t => ({ acceleration: 2.08 + (t % 2) * 0.14, latitude: lat, longitude: lng, timestamp_offset_sec: t }));
+    else if (mode === "recover") samples = [10,11,12,13,14,15].map(t => ({ acceleration: 0.90, latitude: lat, longitude: lng, timestamp_offset_sec: t }));
+
+    const res = await fetch(`${API_BASE}/api/telemetry/vibration`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vehicle_id: $("rcVehicle").value, samples })
+    });
+    const data = await res.json();
+    if (data.telemetry) {
+      const t = data.telemetry;
+      let msg = "";
+      if (t.should_record_video) msg = "Continuous vibration observed! Entered ROUGH_ROAD_ANALYSIS — upload or capture a 5-second road video to classify surface.";
+      else if (t.cooldown_active) msg = "Rough-road cooldown active — avoiding duplicate video recording.";
+      else if (t.recovered_to_normal) msg = "Vibration returned to normal! Resumed NORMAL pothole monitoring.";
+      updateRoadStateUI(t.event_state === "POTHOLE_EVENT" ? "POTHOLE_EVENT" : t.current_state, t.last_condition, msg);
+    }
+  }
+
+  async function resetVehicleState() {
+    await fetch(`${API_BASE}/api/road-condition/reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vehicle_id: $("rcVehicle").value })
+    });
+    updateRoadStateUI("NORMAL", "Normal road", "Vehicle state reset to NORMAL.");
+  }
+
+  $("videoAnalyzeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("vidSubmitBtn");
+    btn.disabled = true;
+    btn.textContent = "Analyzing 5s Video…";
+    try {
+      const fd = new FormData($("videoAnalyzeForm"));
+      fd.append("vehicle_id", $("rcVehicle").value);
+      fd.append("latitude", $("rcLat").value);
+      fd.append("longitude", $("rcLng").value);
+      const res = await fetch(`${API_BASE}/api/road-condition/analyze-video`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (data.event) {
+        const ev = data.event;
+        $("vidResultBox").style.display = "block";
+        const poor = /rough|unpaved|gravel/i.test(ev.road_condition || "");
+        $("vidResultAlert").className = `alert-box ${poor ? "alert-danger" : "alert-info"}`;
+        $("vidResultAlert").textContent = `${ev.road_condition}: ${ev.alert_message}`;
+        if (ev.video_url) $("vidPlayer").src = ev.video_url;
+        if (ev.preview_image_url) $("vidPreviewImg").src = ev.preview_image_url;
+        await loadDashboard();
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Analyze 5s Road Video";
+    }
+  });
+
+  // Section C filter pills
+  document.querySelectorAll("#crowdFilters .filter-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#crowdFilters .filter-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeCrowdFilter = btn.dataset.status;
+      renderCrowdTable();
+    });
+  });
+
+  // Section D test SMS
+  $("testSmsBtn").addEventListener("click", async () => {
+    const btn = $("testSmsBtn");
+    btn.disabled = true;
+    try {
+      await fetch(`${API_BASE}/api/sms-alerts/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ severity: "HIGH", latitude: 12.9716, longitude: 77.5946, confirmations: 3 })
+      });
+      await loadDashboard();
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Section E Ambulance Routing
+  function quickRoute(origin, dest) {
+    $("routeOrigin").value = origin;
+    $("routeDest").value = dest;
+    $("routeForm").dispatchEvent(new Event("submit"));
+  }
+
+  $("routeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("routeSubmitBtn");
+    btn.disabled = true;
+    btn.textContent = "Optimizing Route…";
+    try {
+      const res = await fetch(`${API_BASE}/api/ambulance-routes/optimize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          origin: $("routeOrigin").value,
+          destination: $("routeDest").value
+        })
+      });
+      const data = await res.json();
+      const box = $("routeRecommendationBox");
+      box.style.display = "block";
+      if (!res.ok) {
+        box.className = "alert-box alert-danger";
+        box.textContent = data.message || "Unable to optimize route.";
+        return;
+      }
+
+      box.className = "alert-box alert-info";
+      box.innerHTML = `<strong>${escapeHTML(data.recommended_route_name)}</strong><br>${escapeHTML(data.explanation)}<br><span style="font-size:11px;opacity:.85">${escapeHTML(data.routing_note || "")}</span>`;
+
+      const routes = Array.isArray(data.routes) ? data.routes : [];
+      $("routeTableBody").innerHTML = routes.map(rt => `
+        <tr class="${rt.is_recommended ? "row-highlight" : ""}">
+          <td><strong>${escapeHTML(rt.route_name)}</strong></td>
+          <td>${Number(rt.estimated_time_min).toFixed(1)} min</td>
+          <td>${Number(rt.distance_km).toFixed(2)} km</td>
+          <td>${escapeHTML(rt.total_potholes)}</td>
+          <td>${rt.low_potholes} / ${rt.medium_potholes} / ${rt.high_potholes} / ${rt.critical_potholes}</td>
+          <td>+${Number(rt.risk_penalty).toFixed(1)}</td>
+          <td><strong>${Number(rt.road_condition_score).toFixed(0)} / 100</strong></td>
+          <td><strong>${Number(rt.route_cost).toFixed(1)}</strong></td>
+          <td><span class="badge ${rt.is_recommended ? "badge-rec" : "badge-muted"}">${escapeHTML(rt.recommendation_label)}</span></td>
+        </tr>
+      `).join("");
+
+      if (routeMap && routeLayer) {
+        routeLayer.clearLayers();
+        const boundsPts = [];
+        routes.forEach((rt, idx) => {
+          const isRec = rt.is_recommended;
+          const poly = L.polyline(rt.polyline || [], {
+            color: isRec ? "#0fbaa7" : idx === 0 ? "#e64f62" : "#64748b",
+            weight: isRec ? 6 : 3,
+            opacity: isRec ? 0.95 : 0.7,
+            dashArray: isRec ? null : "6,6"
+          }).addTo(routeLayer);
+          poly.bindPopup(`<b>${escapeHTML(rt.route_name)}</b><br>Time: ${rt.estimated_time_min} min · Score: ${rt.road_condition_score}/100 · Cost: ${rt.route_cost}`);
+          (rt.polyline || []).forEach(pt => boundsPts.push(pt));
+
+          (rt.matched_potholes || []).forEach(p => {
+            L.circleMarker([p.latitude, p.longitude], {
+              radius: 7,
+              color: markerColor(p.severity),
+              fillColor: markerColor(p.severity),
+              fillOpacity: 0.9,
+              weight: 2
+            }).bindPopup(`<b>${escapeHTML(p.severity)} Pothole Cluster #${p.cluster_id}</b><br>Status: ${escapeHTML(p.confirmation_status)}<br>Distance to route: ${p.distance_to_route_m}m`).addTo(routeLayer);
+          });
+        });
+
+        if (data.origin && data.destination) {
+          const o = [data.origin.latitude, data.origin.longitude];
+          const d = [data.destination.latitude, data.destination.longitude];
+          L.marker(o).bindPopup(`<b>Start:</b> ${escapeHTML(data.origin.label)}`).addTo(routeLayer);
+          L.marker(d).bindPopup(`<b>Destination:</b> ${escapeHTML(data.destination.label)}`).addTo(routeLayer);
+          boundsPts.push(o, d);
+        }
+        if (boundsPts.length) {
+          routeMap.fitBounds(L.latLngBounds(boundsPts), { padding: [25, 25] });
+        }
+        setTimeout(() => routeMap.invalidateSize(), 150);
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Find Optimal Ambulance Route";
+    }
+  });
+
+  // Sidebar navigation highlighting & Leaflet resize support
+  document.querySelectorAll(".nav-item[data-target]").forEach(link => {
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      const targetId = link.dataset.target;
+      const target = $(targetId);
+      if (!target) return;
+      document.querySelectorAll(".nav-item[data-target]").forEach(item => item.classList.remove("active"));
+      link.classList.add("active");
+      target.scrollIntoView({ behavior:"smooth", block:"start" });
+      if (targetId === "mapPanel" && map) setTimeout(() => map.invalidateSize(), 350);
+      if (targetId === "ambulancePanel" && routeMap) setTimeout(() => routeMap.invalidateSize(), 350);
+    });
+  });
+
+  initialiseMaps();
+  loadDashboard();
+  $("refreshBtn").addEventListener("click", loadDashboard);
+</script>
+</body>
+</html>
