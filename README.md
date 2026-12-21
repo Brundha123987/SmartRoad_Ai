@@ -78,9 +78,11 @@ SmartRoad-AI/
 ├── dashboard/
 │   └── index.html                  # SmartRoad AI web dashboard
 ├── database/
-│   └── migrations/                 # SQL migration scripts (Phases 2–6)
+│   └── migrations/                 # SQL migration scripts (001–006, including sensor_readings)
 ├── esp32/
 │   ├── smartroad_node.ino          # ESP32 DevKit V1 firmware
+│   ├── smartroad_dabble_car/       # Dabble Bluetooth car + MPU6050 + GPS telemetry node
+│   │   └── smartroad_dabble_car.ino
 │   ├── config.example.h            # Hardware config template
 │   └── README.md                   # Hardware integration guide
 ├── tests/
@@ -118,7 +120,12 @@ Key settings in `.env`:
   - For **Twilio Live SMS**: set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `ADMIN_PHONE_NUMBER`, and `SMS_DEMO_MODE=false`.
 
 ### 3. Run the Server
-Using SQLite (no MySQL installation required):
+Using Windows (`ai_venv` with `.env` configured for MySQL or SQLite):
+```powershell
+.\ai_venv\Scripts\python.exe backend\app.py
+```
+
+Or on macOS / Linux using SQLite (no MySQL installation required):
 ```bash
 cd backend
 SMARTROAD_DB_URI="sqlite:///smartroad_local.db" FLASK_DEBUG=false python3 app.py
@@ -152,6 +159,8 @@ Then open:
 | `GET` | `/api/system-status` | Backend, YOLO model, and alert gateway status |
 | `GET`/`POST` | `/api/esp32-cam/config` | View or update `ESP32_CAM_CAPTURE_URL` |
 | `POST` | `/api/detection` | Ingest bump/GPS detection from ESP32 |
+| `POST` | `/api/sensor-readings` | Ingest raw MPU6050 + GPS telemetry from ESP32 nodes |
+| `GET` | `/api/sensor-readings` | Query recent raw MPU6050 + GPS telemetry readings |
 | `POST` | `/api/detect-image` | Upload road image for YOLOv12 detection |
 | `POST` | `/api/vibration-capture` | Vibration trigger &rarr; fetch ESP32-CAM snapshot &rarr; YOLOv12 |
 | `POST` | `/api/telemetry/vibration` | Continuous vibration stream for rough-road detection |
