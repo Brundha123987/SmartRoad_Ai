@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import uuid
 from datetime import datetime
@@ -22,6 +23,7 @@ from models import (
     ImageAnalysis,
     PotholeCluster,
     RoadConditionEvent,
+    SensorReading,
     SmsNotification,
     VehicleState,
 )
@@ -32,6 +34,8 @@ from services.crowd_service import (
     sync_unassigned_detections,
 )
 from services.detection_service import (
+    _find_recent_match,
+    acceleration_to_severity,
     process_vibration_triggered_capture,
     record_vibration_detection,
     save_image_analysis_and_pothole,
@@ -959,6 +963,156 @@ def reset_road_condition_state():
     vehicle_id = str(data.get("vehicle_id") or "SIM_VEH_01").strip() or "SIM_VEH_01"
     state = vibration_manager.reset_vehicle(vehicle_id)
     return jsonify({"status": "success", "state": state})
+
+
+# ---------------- RAW ESP32 SENSOR TELEMETRY (MPU6050 + GPS) ----------------
+
+
+def _serialize_sensor_reading(row: SensorReading) -> dict:
+    return {
+        "id": row.id,
+        "vehicle_id": row.vehicle_id,
+        "mpu_connected": bool(row.mpu_connected),
+        "accel_x": row.accel_x,
+        "accel_y": row.accel_y,
+        "accel_z": row.accel_z,
+        "total_accel": row.total_accel,
+        "gyro_x": row.gyro_x,
+        "gyro_y": row.gyro_y,
+        "gyro_z": row.gyro_z,
+        "temperature": row.temperature,
+        "gps_valid": bool(row.gps_valid),
+        "latitude": row.latitude,
+        "longitude": row.longitude,
+        "satellites": row.satellites,
+        "speed_kmph": row.speed_kmph,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+@app.route("/api/sensor-readings", methods=["POST"])
+def ingest_sensor_reading():
+    """Store raw MPU6050 + GPS readings from the ESP32 car and update road/pothole state."""
+    data = request.get_json(silent=True) or {}
+    vehicle_id = str(data.get("vehicle_id") or "ESP32-01").strip() or "ESP32-01"
+
+    try:
+        mpu_connected = bool(data.get("mpu_connected", True))
+        accel_x = float(data.get("accel_x", 0.0))
+        accel_y = float(data.get("accel_y", 0.0))
+        accel_z = float(data.get("accel_z", 0.0))
+        raw_total = data.get("total_accel")
+        total_accel = (
+            float(raw_total)
+            if raw_total is not None
+            else round(math.sqrt(accel_x * accel_x + accel_y * accel_y + accel_z * accel_z), 4)
+        )
+        gyro_x = float(data.get("gyro_x", 0.0))
+        gyro_y = float(data.get("gyro_y", 0.0))
+        gyro_z = float(data.get("gyro_z", 0.0))
+        temperature = _parse_optional_float(data.get("temperature"))
+        gps_valid = bool(data.get("gps_valid", False))
+        latitude = _parse_optional_float(data.get("latitude"))
+        longitude = _parse_optional_float(data.get("longitude"))
+        raw_sats = data.get("satellites")
+        satellites = int(raw_sats) if raw_sats is not None and str(raw_sats).strip() != "" else None
+        speed_kmph = _parse_optional_float(data.get("speed_kmph"))
+    except (TypeError, ValueError) as exc:
+        return jsonify({"status": "error", "message": f"Invalid sensor payload: {exc}"}), 400
+
+    try:
+        reading = SensorReading(
+            vehicle_id=vehicle_id,
+            mpu_connected=mpu_connected,
+            accel_x=accel_x,
+            accel_y=accel_y,
+            accel_z=accel_z,
+            total_accel=total_accel,
+            gyro_x=gyro_x,
+            gyro_y=gyro_y,
+            gyro_z=gyro_z,
+            temperature=temperature,
+            gps_valid=gps_valid,
+            latitude=latitude,
+            longitude=longitude,
+            satellites=satellites,
+            speed_kmph=speed_kmph,
+            created_at=datetime.utcnow(),
+        )
+        db.session.add(reading)
+        db.session.commit()
+
+        telemetry_state = None
+        if mpu_connected:
+            telemetry_state = vibration_manager.process_samples(
+                vehicle_id=vehicle_id,
+                samples=[
+                    {
+                        "acceleration": total_accel,
+                        "latitude": latitude,
+                        "longitude": longitude,
+                    }
+                ],
+            )
+
+        detection_id = None
+        sms_alert = None
+        has_coords = (
+            latitude is not None
+            and longitude is not None
+            and not (latitude == 0.0 and longitude == 0.0)
+        )
+        if mpu_connected and has_coords and total_accel >= Config.VIBRATION_TRIGGER_THRESHOLD:
+            recent_vib = _find_recent_match(
+                vehicle_id=vehicle_id,
+                latitude=latitude,
+                longitude=longitude,
+                methods=("VIBRATION", "BOTH"),
+                window_seconds=Config.DEDUP_WINDOW_SECONDS,
+                distance_meters=Config.DEDUP_DISTANCE_METERS,
+            )
+            if recent_vib is None:
+                detection, _dedup, crowd_info = record_vibration_detection(
+                    payload={
+                        "vehicle_id": vehicle_id,
+                        "latitude": latitude,
+                        "longitude": longitude,
+                        "acceleration": total_accel,
+                        "severity": acceleration_to_severity(total_accel),
+                    },
+                    dedup_window_seconds=Config.DEDUP_WINDOW_SECONDS,
+                    dedup_distance_meters=Config.DEDUP_DISTANCE_METERS,
+                    crowd_config=_crowd_config(),
+                )
+                detection_id = detection.id
+                sms_alert = _maybe_send_crowd_sms(crowd_info)
+    except Exception as exc:
+        logger.exception("Failed to store ESP32 sensor reading")
+        db.session.rollback()
+        return jsonify({"status": "error", "message": f"Database error: {exc}"}), 500
+
+    return jsonify(
+        {
+            "status": "success",
+            "reading_id": reading.id,
+            "detection_id": detection_id,
+            "sms_alert": sms_alert,
+            "telemetry": telemetry_state,
+            "reading": _serialize_sensor_reading(reading),
+        }
+    )
+
+
+@app.route("/api/sensor-readings", methods=["GET"])
+def get_sensor_readings():
+    """Return recent raw MPU6050 + GPS readings stored from ESP32 nodes."""
+    limit = min(max(request.args.get("limit", default=50, type=int), 1), 200)
+    vehicle_id = request.args.get("vehicle_id")
+    query = SensorReading.query
+    if vehicle_id:
+        query = query.filter(SensorReading.vehicle_id == vehicle_id.strip())
+    rows = query.order_by(SensorReading.id.desc()).limit(limit).all()
+    return jsonify([_serialize_sensor_reading(r) for r in rows])
 
 
 # ---------------- CROWD CONFIRMATION ----------------

@@ -160,3 +160,27 @@ class RoadConditionEvent(db.Model):
     camera_available = db.Column(db.Boolean, nullable=False, default=True)
     analysis_summary_json = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class SensorReading(db.Model):
+    """Stores raw MPU6050 + GPS telemetry packets streamed from the ESP32 car node."""
+
+    __tablename__ = "sensor_readings"
+
+    id = db.Column(db.Integer, primary_key=True)
+    vehicle_id = db.Column(db.String(50), nullable=False, index=True, default="ESP32-01")
+    mpu_connected = db.Column(db.Boolean, nullable=False, default=True)
+    accel_x = db.Column(db.Float, nullable=False, default=0.0)
+    accel_y = db.Column(db.Float, nullable=False, default=0.0)
+    accel_z = db.Column(db.Float, nullable=False, default=0.0)
+    total_accel = db.Column(db.Float, nullable=False, default=0.0)
+    gyro_x = db.Column(db.Float, nullable=False, default=0.0)
+    gyro_y = db.Column(db.Float, nullable=False, default=0.0)
+    gyro_z = db.Column(db.Float, nullable=False, default=0.0)
+    temperature = db.Column(db.Float)
+    gps_valid = db.Column(db.Boolean, nullable=False, default=False)
+    latitude = db.Column(db.Float)
+    longitude = db.Column(db.Float)
+    satellites = db.Column(db.Integer)
+    speed_kmph = db.Column(db.Float)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
