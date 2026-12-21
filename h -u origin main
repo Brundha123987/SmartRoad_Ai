@@ -1,0 +1,12 @@
+[33mcommit af77738af4b840833321d2a566b866650c5ecd36[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: Brundha k gowda <brundhagowda2007@gmail.com>
+Date:   Mon Dec 21 14:38:21 2026 +0530
+
+    Enhance SmartRoad-AI with YOLOv12, rough-road video analysis, crowd confirmation, SMS alerts, and ambulance routing
+
+ .gitignore                                         |   1 [32m+[m
+ backend/app.py                                     | 154 [32m+++++++[m
+ backend/models.py                                  |  24 [32m+[m
+ database/migrations/006_sensor_readings.sql        |  27 [32m++[m
+ .../smartroad_dabble_car/smartroad_dabble_car.ino  | 499 [32m+++++++++++++++++++++[m
+ 5 files changed, 705 insertions(+)
